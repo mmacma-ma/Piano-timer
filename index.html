@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Piano practice timer</title>
+<meta name="description" content="Counts only the time you actually play the piano. Listens through the microphone and pauses when the music stops.">
+<meta name="theme-color" content="#0b0a09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Practice">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm practice companion: few words, one big number
+   IDEA: the piano's fallboard, with a black lacquer nameplate above a row of keys
+   PICTURE: goal ring and session clock on ebony; keys light up with the mic level
+   COLOUR and TYPE: ebony, ivory, key-slip felt red / Manrope, tabular digits
+   LAYOUT: one app column: fallboard band, controls, figures, week, history */
+:root{color-scheme:light dark;--bg:#f4f1ea;--card:#fff;--ink:#141210;--mute:#6b655c;--line:#e0dace;--track:#ebe6db;--felt:#b0102c;--go:#b0102c;--btn:#141210;--btnInk:#f6f3ec;--act:#ff8497}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151412;--card:#1e1d1a;--ink:#f2ede3;--mute:#a59f94;--line:#302e2a;--track:#262421;--felt:#e2304c;--go:#c41a37;--btn:#f2ede3;--btnInk:#141210;--act:#b0102c}}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151412;--card:#1e1d1a;--ink:#f2ede3;--mute:#a59f94;--line:#302e2a;--track:#262421;--felt:#e2304c;--go:#c41a37;--btn:#f2ede3;--btnInk:#141210;--act:#b0102c}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--felt);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.fall{background:radial-gradient(130% 90% at 50% -10%,#24211d 0%,#0b0a09 62%);color:#f2ede3;padding-top:calc(env(safe-area-inset-top) + 8px)}
+.top{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.top h1{font-size:17px;font-weight:700;margin:0;opacity:.9}
+.icon{width:44px;height:44px;border:0;border-radius:12px;background:transparent;display:grid;place-items:center;color:#f2ede3}
+.icon svg{width:24px;height:24px}
+.dial{position:relative;width:min(72vw,300px);aspect-ratio:1;margin:4px auto 0}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.trk{fill:none;stroke:rgba(242,237,227,.12);stroke-width:9}
+.arc{fill:none;stroke:#f2ede3;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .6s ease,stroke .3s}
+.dial.done .arc{stroke:#e2304c}
+.read{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 14%}
+.read small{font-size:14px;color:rgba(242,237,227,.66)}
+.clock{font-size:clamp(46px,14.5vw,68px);font-weight:800;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;margin:2px 0 4px}
+.status{display:flex;align-items:center;justify-content:center;gap:9px;margin:14px auto 20px;padding:0 16px;font-weight:600;font-size:15px;min-height:24px;text-align:center}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:rgba(242,237,227,.35)}
+.fall[data-st=wait] .dot,.fall[data-st=calib] .dot{background:#f2ede3}
+.fall[data-st=play] .dot{background:#ff3b58;animation:rec 1.4s ease-in-out infinite}
+.fall[data-st=int] .dot{background:#ff3b58}
+@keyframes rec{0%,100%{box-shadow:0 0 0 0 rgba(255,59,88,.55)}50%{box-shadow:0 0 0 7px rgba(255,59,88,0)}}
+.felt{height:7px;background:linear-gradient(#7e0a1f,#c4183a 55%,#8f0d24)}
+.keys{position:relative;max-width:760px;margin:0 auto;height:68px;display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:2px;padding:0 2px}
+.w{background:linear-gradient(#fbf8f1,#e6dfd1);border-radius:0 0 6px 6px;box-shadow:inset 0 -5px 0 rgba(0,0,0,.09);transition:background .08s}
+.w.on{background:linear-gradient(#ff6a80,#c4183a)}
+.k{position:absolute;top:0;width:4.3%;height:60%;background:linear-gradient(#34302b,#0b0a09);border-radius:0 0 4px 4px;box-shadow:0 3px 3px rgba(0,0,0,.45);z-index:1;transition:background .08s}
+.k.on{background:linear-gradient(#b3152f,#6b0a1c)}
+.thr{position:absolute;top:-8px;left:0;width:0;height:0;border:6px solid transparent;border-bottom:0;border-top:8px solid #f2ede3;transform:translateX(-6px);z-index:2;display:none;transition:left .3s}
+.live .thr{display:block}
+</style>
+<header class="fall" id="fall" data-st="idle">
+  <div class="top">
+    <h1>Practice timer</h1>
+    <button class="icon" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+  </div>
+  <div class="dial" id="dial">
+    <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="trk" cx="120" cy="120" r="108"/><circle class="arc" id="arc" cx="120" cy="120" r="108" transform="rotate(-90 120 120)" stroke-dasharray="678.6" stroke-dashoffset="678.6"/></svg>
+    <div class="read">
+      <small>This session</small>
+      <div class="clock" id="clock" aria-live="off">0:00</div>
+      <small id="today">Today 0m of 30m</small>
+    </div>
+  </div>
+  <div class="status" role="status"><i class="dot"></i><span id="stText">Ready</span></div>
+  <div class="felt"></div>
+  <div class="keys" id="keys" aria-hidden="true"></div>
+</header>
+
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.big{display:block;width:100%;min-height:56px;border:0;border-radius:16px;background:var(--btn);color:var(--btnInk);font-weight:700;font-size:17px;padding:0 18px}
+.big.go{background:var(--go);color:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.ghost{min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:14px;background:transparent;font-weight:600;font-size:15px}
+.ghost.danger{color:var(--felt)}
+.sess{color:var(--mute);font-size:15px;margin:12px 0 0;text-align:center;text-wrap:balance}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:14px;font-size:15px}
+.msg p{margin:0 0 10px}.msg .acts{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<main class="wrap">
+  <section>
+    <div class="msg" id="msg" hidden></div>
+    <button class="big go" id="go">Start listening</button>
+    <div class="row" id="runRow" hidden><button class="big" id="fin">Finish &amp; save</button><button class="ghost" id="disc">Discard</button></div>
+    <p class="sess" id="sess">Set your phone on the music stand and tap Start. The clock runs only while it hears you play.</p>
+  </section>
+
+<style>
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:28px 0 30px;border-block:1px solid var(--line)}
+.f{display:flex;flex-direction:column;gap:2px;padding:14px 0 14px 12px;border:0;background:none;text-align:left}
+.f:first-child{padding-left:0}.f+.f{border-left:1px solid var(--line)}
+.f b{font-size:clamp(18px,5.4vw,24px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.f small{font-size:13px;color:var(--mute)}
+button.f small{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+h2{font-size:20px;font-weight:800;margin:0 0 14px;line-height:1.2}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:170px}
+.col{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.col .v{font-size:12px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums;min-height:18px;white-space:nowrap}
+.bar{position:relative;flex:1;width:100%;max-width:38px;background:var(--track);border-radius:9px;overflow:hidden}
+.bar i{position:absolute;left:0;right:0;bottom:0;background:var(--ink);border-radius:9px;transition:height .5s}
+.col.now .bar i{background:var(--felt)}
+.bar em{position:absolute;left:0;right:0;border-top:2px dashed var(--mute);opacity:.7}
+.col .d{font-size:13px;color:var(--mute)}.col.now .d{color:var(--ink);font-weight:700}
+.cap{font-size:13px;color:var(--mute);margin:10px 0 34px}
+</style>
+  <section class="figs" aria-label="Totals">
+    <div class="f"><b id="fToday">0m</b><small>Today</small></div>
+    <div class="f"><b id="fWeek">0m</b><small>7 days</small></div>
+    <div class="f"><b id="fStreak">0</b><small>Day streak</small></div>
+    <button class="f" id="goalBtn"><b id="fGoal">30m</b><small>Daily goal</small></button>
+  </section>
+  <section>
+    <h2>Last 7 days</h2>
+    <div class="week" id="week"></div>
+    <p class="cap" id="weekCap">Dashed line marks your daily goal.</p>
+  </section>
+
+<style>
+.day{display:flex;justify-content:space-between;gap:12px;font-weight:700;font-size:15px;padding:16px 0 8px;border-bottom:1px solid var(--line)}
+.day span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist ul{list-style:none;margin:0;padding:0}
+.hist li{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.hist li b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.hist li small{display:block;color:var(--mute);font-size:13px}
+.p{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.x{width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--mute);font-size:22px;line-height:1}
+.empty{color:var(--mute);margin:6px 0 0}
+.more{margin-top:14px;width:100%}
+details.add{margin:-4px 0 6px}
+details.add summary{min-height:44px;display:flex;align-items:center;color:var(--felt);font-weight:700;cursor:pointer;list-style:none}
+details.add summary::-webkit-details-marker{display:none}
+details.add summary::before{content:'+';font-size:22px;margin-right:8px;line-height:1}
+.addf{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:4px 0 14px}
+.addf label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.inp{min-height:46px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.addf .inp[type=number]{width:96px}
+.fine{font-size:13px;color:var(--mute);text-align:center;margin:30px 0 0;text-wrap:balance}
+</style>
+  <section>
+    <h2>History</h2>
+    <details class="add"><summary>Add practice by hand</summary>
+      <form class="addf" id="addF">
+        <label>Minutes<input class="inp" id="addMin" type="number" min="1" max="600" inputmode="numeric" required></label>
+        <label>Date<input class="inp" id="addDate" type="date" required></label>
+        <button class="ghost" type="submit">Add</button>
+      </form>
+    </details>
+    <div class="hist" id="hist"></div>
+  </section>
+  <p class="fine">Sound is analysed on this phone only. Nothing is recorded or uploaded. Keep the app open with the screen on while you practise.</p>
+</main>
+
+<style>
+dialog{border:0;border-radius:22px;padding:0;background:var(--card);color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+@media(max-width:600px){dialog.sheet{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+.sh{display:grid;gap:20px;padding:22px 20px 20px}
+.sh h2{margin:0;outline:0}
+.fld{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}
+.fld.col{flex-direction:column;align-items:stretch;gap:6px}
+.fld .inp{width:92px;text-align:right}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-weight:500}
+.hint{font-size:13px;color:var(--mute);font-weight:500}
+input[type=range]{width:100%;height:32px;accent-color:var(--felt);margin:0}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:700}
+.sw small{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.tg{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;border-radius:16px;background:var(--line);position:relative;margin:0;cursor:pointer;transition:background .2s}
+.tg::before{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.tg:checked{background:var(--felt)}.tg:checked::before{transform:translateX(20px)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.ask p{margin:0;font-size:16px}
+.ask .row{grid-template-columns:1fr 1fr}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,180%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 32px);width:max-content;font-weight:600;font-size:15px;transition:transform .25s;z-index:10;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.toast.show{transform:translate(-50%,0)}
+.toast button{border:0;background:none;color:var(--act);font-weight:800;min-height:36px;padding:0 4px}
+</style>
+<dialog class="sheet" id="settings">
+  <form method="dialog" class="sh">
+    <h2 tabindex="-1" autofocus>Settings</h2>
+    <label class="fld">Daily goal <span><input class="inp" id="sGoal" type="number" min="5" max="600" step="5" inputmode="numeric"> min</span></label>
+    <label class="fld col">Sensitivity
+      <input id="sSens" type="range" min="1" max="5" step="1">
+      <span class="ends"><span>Noisy room</span><span>Very soft playing</span></span>
+    </label>
+    <label class="fld col"><span>Pause after <span id="sPauseV">3 s</span> of silence</span>
+      <input id="sPause" type="range" min="1" max="10" step="1">
+      <span class="hint">Rests and short stops shorter than this still count as playing.</span>
+    </label>
+    <label class="sw"><span>Ignore steady noise<small>Fans, running water, traffic hum</small></span><input class="tg" id="sFilter" type="checkbox"></label>
+    <label class="sw"><span>Keep screen on while listening<small>Phones stop the mic when the screen locks</small></span><input class="tg" id="sAwake" type="checkbox"></label>
+    <div class="btns">
+      <button type="button" class="ghost" id="recal">Re-measure room noise</button>
+      <button type="button" class="ghost" id="exp">Export CSV</button>
+      <button type="button" class="ghost danger" id="wipe">Erase all data</button>
+    </div>
+    <button class="big" value="ok">Done</button>
+  </form>
+</dialog>
+<dialog class="ask" id="ask">
+  <div class="sh"><p id="askMsg"></p><div class="row"><button class="ghost" id="askNo">Cancel</button><button class="big" id="askOk">OK</button></div></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastB" hidden></button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='pianoPracticeTimer.v1';
+const DEF={goal:30,sens:3,pause:3,filter:true,awake:true};
+const S={sessions:[],settings:{...DEF},live:null};
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o){S.sessions=Array.isArray(o.sessions)?o.sessions:[];S.settings={...DEF,...(o.settings||{})};S.live=o.live||null}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- formatting ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const clock=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}:${pad(m)}:${pad(s%60)}`:`${m}:${pad(s%60)}`};
+const mins=ms=>{if(ms>0&&ms<60000)return Math.max(1,Math.round(ms/1000))+'s';const m=Math.round(ms/60000);return m>=60?`${Math.floor(m/60)}h ${pad(m%60)}m`:`${m}m`};
+const dayKey=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const fmtT=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brk=n=>{const b=Math.max(0,(n||1)-1);return b===1?'1 break':b+' breaks'};
+function dayName(t){const k=dayKey(t),d=new Date();if(k===dayKey(d))return 'Today';d.setDate(d.getDate()-1);if(k===dayKey(d))return 'Yesterday';return new Date(t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
+
+/* ---------- detection ----------
+   Every 100 ms: loudness (dB) and spectral flatness (0 = pure tones, ~0.5+ = hiss).
+   A frame counts as music when it is louder than the room's noise floor + margin,
+   and (with the noise filter on) tonal rather than hiss-like.
+   Playing starts after 0.6 s of music within 1 s (backdated to the first note);
+   it pauses after N seconds without music, ending at the last note heard. */
+const MARGIN=[0,20,15,11,8,6], FLAT=0.3, FRAME=100, HOLD=700, TAIL=500;
+let A=null, R=null, timer=0, WL=null;
+const newRun=demo=>({demo,start:Date.now(),acc:0,segs:0,state:'calib',calibUntil:Date.now()+1500,calib:[],floor:-65,thr:-54,db:-90,flat:.5,win:[],segStart:0,last:0,endAt:0,lastSave:0});
+const playMs=t=>R?R.acc+(R.state==='play'?Math.max(0,Math.min(t,R.last+HOLD)-R.segStart):0):0;
+
+function closeSeg(end){R.acc+=Math.max(0,end-R.segStart);R.segs++;R.endAt=end;R.state='rest';R.win=[]}
+
+function step(t,db,fl){
+  const st=S.settings;
+  R.db=db; R.flat+=(fl-R.flat)*.35;
+  if(R.state==='calib'){
+    R.calib.push(db);
+    if(t<R.calibUntil)return;
+    const c=R.calib.sort((a,b)=>a-b);
+    R.floor=Math.min(c.length?c[Math.floor(c.length*.2)]:-65,-48);
+    R.calib=[]; R.state=R.acc?'rest':'wait'; R.win=[];
+    return;
+  }
+  const thr=Math.max(R.floor+MARGIN[st.sens||3],-75); R.thr=thr;
+  const loud=db>thr, tonal=!st.filter||R.flat<FLAT, on=loud&&tonal;
+  // follow the room's noise floor: down quickly, up slowly, never upward while playing
+  if(db<R.floor)R.floor+=(db-R.floor)*.1;
+  else if(!on&&R.state!=='play')R.floor+=(Math.min(db,R.floor+30)-R.floor)*.004;
+  R.win.push({t,on}); R.win=R.win.filter(x=>t-x.t<1050);
+  if(R.state==='play'){
+    if(t-R.last>st.pause*1000)closeSeg(R.last+TAIL);
+    else if(on)R.last=t;
+  }
+  if(R.state!=='play'){
+    const hits=R.win.filter(x=>x.on);
+    if(hits.length>=6){R.state='play';R.segStart=Math.max(hits[0].t-FRAME/2,R.endAt);R.last=t}
+  }
+}
+
+function readFrame(){
+  const {an,buf,fb,lo,hi}=A;
+  an.getFloatTimeDomainData(buf);
+  let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+  an.getFloatFrequencyData(fb);
+  let lg=0,ar=0;for(let i=lo;i<=hi;i++){const p=Math.pow(10,fb[i]/10)+1e-14;lg+=Math.log(p);ar+=p}
+  const n=hi-lo+1;
+  return {db:10*Math.log10(s/buf.length+1e-12),flat:Math.exp(lg/n)/(ar/n)};
+}
+
+/* demo: simulated piano with rests and pauses, for previews where the mic is blocked */
+const DEMO=[[3,0],[9,1],[1.8,0],[7,1],[6,0],[5,1],[2.2,0],[8,1],[7,0]];
+function demoFrame(ms){
+  let s=(ms/1000)%49,i=0;while(s>=DEMO[i][0]){s-=DEMO[i][0];i++}
+  const r=Math.random();
+  return DEMO[i][1]?{db:-29-((s*2.3)%1)*13+r*3,flat:.04+r*.06}:{db:-68+r*3,flat:.42+r*.12};
+}
+
+function tick(){
+  if(!R)return;
+  const t=Date.now();
+  if(R.state!=='int'){
+    const f=R.demo?demoFrame(t-R.start):A?readFrame():null;
+    if(f)step(t,f.db,f.flat);
+  }
+  if(!R.demo&&t-R.lastSave>5000){R.lastSave=t;S.live={start:R.start,play:Math.round(playMs(t)),segs:R.segs+(R.state==='play'?1:0),at:t};save()}
+  draw(t);
+}
+
+/* ---------- microphone ---------- */
+async function openAudio(){
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+  const AC=window.AudioContext||window.webkitAudioContext, ctx=new AC();
+  if(ctx.state!=='running')await ctx.resume();
+  const src=ctx.createMediaStreamSource(stream), an=ctx.createAnalyser(), g=ctx.createGain();
+  an.fftSize=2048; an.smoothingTimeConstant=0; g.gain.value=0;
+  src.connect(an); an.connect(g); g.connect(ctx.destination);
+  const bin=ctx.sampleRate/an.fftSize;
+  A={ctx,stream,an,buf:new Float32Array(an.fftSize),fb:new Float32Array(an.frequencyBinCount),lo:Math.ceil(100/bin),hi:Math.min(an.frequencyBinCount-1,Math.floor(4000/bin))};
+  stream.getAudioTracks().forEach(tr=>tr.addEventListener('ended',interrupted));
+  ctx.onstatechange=()=>{if(A&&A.ctx===ctx&&ctx.state!=='running'&&ctx.state!=='closed')interrupted()};
+}
+function closeAudio(){
+  if(!A)return;const a=A;A=null;
+  a.ctx.onstatechange=null;
+  try{a.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{a.ctx.close()}catch(e){}
+}
+function failText(name){
+  if(name==='insecure')return "This page isn't on a secure (https://) address, so the browser won't allow the microphone. Put the app on an HTTPS host and open it from there.";
+  if(name==='NotAllowedError'||name==='SecurityError')return 'Microphone access is blocked. Allow the microphone for this site in your browser settings, then tap Start again. (App previews inside other apps also block it.)';
+  if(name==='NotFoundError')return 'No microphone was found on this device.';
+  if(name==='NotReadableError')return 'Another app is using the microphone. Close it and tap Start again.';
+  return "Couldn't start the microphone"+(name?` (${name})`:'')+'.';
+}
+function showMsg(text,acts){
+  const m=$('#msg');
+  m.innerHTML=`<p>${esc(text)}</p><div class="acts">${acts.map(([a,l])=>`<button class="ghost" data-act="${a}">${esc(l)}</button>`).join('')}</div>`;
+  m.hidden=false;
+}
+const hideMsg=()=>{$('#msg').hidden=true};
+
+async function start(){
+  hideMsg();
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showMsg(failText('insecure'),[['demo','Try the demo']]);return}
+  $('#go').disabled=true;
+  try{await openAudio()}catch(e){closeAudio();$('#go').disabled=false;showMsg(failText(e&&e.name),[['demo','Try the demo']]);return}
+  $('#go').disabled=false;
+  begin(newRun(false));
+}
+function begin(run){
+  R=run; S.live=null;
+  clearInterval(timer); timer=setInterval(tick,FRAME);
+  wake(); render();
+}
+function interrupted(){
+  if(!R||R.demo||R.state==='int')return;
+  if(R.state==='play')closeSeg(Math.min(Date.now(),R.last+TAIL));
+  R.state='int'; R.win=[];
+  showMsg('The microphone stopped. This usually happens because of a call, another app using audio, or the screen locking. Your time so far is kept.',[['resume','Resume listening']]);
+  render();
+}
+async function resumeMic(){
+  if(!R)return;
+  try{
+    const tr=A&&A.stream.getAudioTracks()[0];
+    if(A&&tr&&tr.readyState==='live'&&A.ctx.state!=='running')await A.ctx.resume();
+    if(!A||!tr||tr.readyState!=='live'||A.ctx.state!=='running'){closeAudio();await openAudio()}
+    R.state=R.acc?'rest':'wait'; R.win=[]; hideMsg(); wake(); render();
+  }catch(e){showMsg(failText(e&&e.name),[['resume','Try again']])}
+}
+function stopRun(){clearInterval(timer);timer=0;R=null;closeAudio();unwake()}
+
+function finish(){
+  if(!R)return;
+  const t=Date.now();
+  if(R.state==='play')closeSeg(Math.min(t,R.last+TAIL));
+  const rec={id:'s'+t.toString(36),start:R.start,end:t,play:Math.round(R.acc),listen:t-R.start,segs:Math.max(1,R.segs)};
+  const demo=R.demo; stopRun(); hideMsg();
+  if(demo)toast('Demo finished. Nothing was saved.');
+  else if(rec.play<3000)toast('No playing heard, so nothing was saved.');
+  else{S.sessions.push(rec);toast(`Saved ${mins(rec.play)} of playing`)}
+  S.live=null; save(); render();
+}
+
+async function wake(){if(!S.settings.awake||!R||!('wakeLock' in navigator))return;try{WL=await navigator.wakeLock.request('screen')}catch(e){}}
+function unwake(){try{WL&&WL.release()}catch(e){}WL=null}
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible'||!R)return;
+  wake();
+  if(R.demo||!A)return;
+  const tr=A.stream.getAudioTracks()[0];
+  if(tr&&tr.readyState==='live'&&A.ctx.state!=='running'){try{await A.ctx.resume()}catch(e){}}
+  if(tr&&tr.readyState==='live'&&A.ctx.state==='running'){if(R.state==='int'){R.state=R.acc?'rest':'wait';R.win=[];hideMsg();render()}}
+  else interrupted();
+});
+
+/* ---------- drawing ---------- */
+const KW=15, keysEl=$('#keys');
+{let h='';for(let i=0;i<KW;i++)h+='<b class="w"></b>';
+ for(let i=0;i<KW-1;i++)if([0,1,3,4,5].includes(i%7))h+=`<b class="k" data-p="${(i+1)/KW}" style="left:calc(${((i+1)/KW*100).toFixed(3)}% - 2.15%)"></b>`;
+ keysEl.innerHTML=h+'<i class="thr"></i>'}
+const whites=[...keysEl.querySelectorAll('.w')], blacks=[...keysEl.querySelectorAll('.k')], thrEl=keysEl.querySelector('.thr');
+const ST={idle:'Ready',calib:'Measuring room noise. Stay quiet a moment.',wait:'Listening. Start playing.',play:'Playing',rest:'Paused. Play to continue.',int:'Microphone stopped'};
+let lvl=0,n=0;
+const setT=(el,v)=>{if(el.textContent!==v)el.textContent=v};
+const frac=db=>Math.max(0,Math.min(1,(db+80)/70));
+
+function draw(t){
+  const st=R?R.state:'idle';
+  setT($('#clock'),clock(playMs(t)));
+  $('#fall').dataset.st=st;
+  setT($('#stText'),(R&&R.demo?'Demo · ':'')+ST[st]);
+  const live=!!R&&st!=='int'&&st!=='calib';
+  lvl=R&&st!=='int'?Math.max(frac(R.db),lvl-.035):0;
+  whites.forEach((k,i)=>{const on=(i+.5)/KW<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
+  blacks.forEach(k=>{const on=+k.dataset.p<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
+  keysEl.classList.toggle('live',live);
+  if(live)thrEl.style.left=(frac(R.thr)*100).toFixed(1)+'%';
+  if(R){
+    const L=t-R.start,p=playMs(t);
+    setT($('#sess'),R.demo?'Demo with simulated playing. It is not saved.':`Listening ${clock(L)} · played ${L>0?Math.round(p/L*100):0}% · ${R.segs===1?'1 break':R.segs+' breaks'}`);
+  }
+  if(n++%10===0)renderFigs();
+}
+
+function totals(withLive){
+  const by={};
+  for(const s of S.sessions){const k=dayKey(s.start);by[k]=(by[k]||0)+s.play}
+  if(withLive&&R&&!R.demo){const k=dayKey(R.start);by[k]=(by[k]||0)+playMs(Date.now())}
+  return by;
+}
+function renderFigs(){
+  const by=totals(true), goal=S.settings.goal*60000, d=new Date(), today=by[dayKey(d)]||0;
+  const days=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);days.push({k:dayKey(x),d:x.toLocaleDateString([],{weekday:'narrow'}),v:by[dayKey(x)]||0})}
+  let streak=0;const c=new Date();if((by[dayKey(c)]||0)<60000)c.setDate(c.getDate()-1);
+  while((by[dayKey(c)]||0)>=60000){streak++;c.setDate(c.getDate()-1)}
+  setT($('#fToday'),mins(today)); setT($('#fWeek'),mins(days.reduce((a,x)=>a+x.v,0)));
+  setT($('#fStreak'),String(streak)); setT($('#fGoal'),mins(goal));
+  const pr=Math.min(1,today/goal);
+  $('#arc').setAttribute('stroke-dashoffset',(678.6*(1-pr)).toFixed(1));$('#arc').style.opacity=pr>.004?1:0;
+  $('#dial').classList.toggle('done',pr>=1);
+  setT($('#today'),pr>=1?`Today ${mins(today)} · goal reached`:`Today ${mins(today)} of ${mins(goal)}`);
+  const max=Math.max(goal,...days.map(x=>x.v))*1.08;
+  $('#week').innerHTML=days.map((x,i)=>`<div class="col${i===6?' now':''}"><span class="v">${x.v?mins(x.v):''}</span><div class="bar"><i style="height:${(x.v/max*100).toFixed(1)}%"></i><em style="bottom:${(goal/max*100).toFixed(1)}%"></em></div><span class="d">${esc(x.d)}</span></div>`).join('');
+  setT($('#weekCap'),`Dashed line marks your daily goal of ${mins(goal)}.`);
+}
+let histN=40;
+function renderHist(){
+  const list=S.sessions.slice().sort((a,b)=>b.start-a.start), el=$('#hist');
+  if(!list.length){el.innerHTML='<p class="empty">No sessions yet. When you finish a session it shows up here with the minutes you actually played.</p>';return}
+  const by=totals(false);let h='',cur='';
+  for(const s of list.slice(0,histN)){
+    const k=dayKey(s.start);
+    if(k!==cur){if(cur)h+='</ul>';cur=k;h+=`<div class="day"><span>${esc(dayName(s.start))}</span><span>${mins(by[k]||0)}</span></div><ul>`}
+    const title=s.manual?'Practice':`${fmtT(s.start)} – ${fmtT(s.end)}`;
+    const sub=s.manual?'Added by hand':`${mins(s.listen)} listening · ${brk(s.segs)}`;
+    h+=`<li><div><b>${esc(title)}</b><small>${esc(sub)}</small></div><span class="p">${mins(s.play)}</span><button class="x" data-del="${esc(s.id)}" aria-label="Delete this session">×</button></li>`;
+  }
+  h+='</ul>';if(list.length>histN)h+='<button class="ghost more" id="more">Show more</button>';
+  el.innerHTML=h;
+}
+function render(){
+  const run=!!R;
+  $('#go').hidden=run; $('#runRow').hidden=!run;
+  if(!run){setT($('#sess'),'Set your phone on the music stand and tap Start. The clock runs only while it hears you play.')}
+  draw(Date.now()); renderFigs(); renderHist();
+}
+
+/* ---------- toast & confirm ---------- */
+let tT=0;
+function toast(msg,label,fn){
+  setT($('#toastT'),msg);const b=$('#toastB');b.hidden=!label;
+  if(label){b.textContent=label;b.onclick=()=>{fn();$('#toast').classList.remove('show')}}
+  $('#toast').classList.add('show');clearTimeout(tT);tT=setTimeout(()=>$('#toast').classList.remove('show'),label?6000:3500);
+}
+function openDlg(d){try{d.showModal()}catch(e){d.setAttribute('open','')}}
+function ask(msg,ok){return new Promise(res=>{
+  const d=$('#ask');$('#askMsg').textContent=msg;$('#askOk').textContent=ok;
+  const done=v=>{d.close();res(v)};
+  $('#askOk').onclick=()=>done(true);$('#askNo').onclick=()=>done(false);d.oncancel=()=>res(false);
+  openDlg(d);
+})}
+
+/* ---------- events ---------- */
+$('#go').addEventListener('click',start);
+$('#fin').addEventListener('click',finish);
+$('#disc').addEventListener('click',async()=>{if(await ask("Discard this session? Its time won't be saved.",'Discard')){stopRun();hideMsg();S.live=null;save();render()}});
+$('#msg').addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;if(a.dataset.act==='demo'){hideMsg();begin(newRun(true))}else if(a.dataset.act==='resume')resumeMic()});
+const sG=$('#sGoal'),sS=$('#sSens'),sP=$('#sPause'),sF=$('#sFilter'),sA=$('#sAwake');
+function openSettings(){const s=S.settings;sG.value=s.goal;sS.value=s.sens;sP.value=s.pause;$('#sPauseV').textContent=s.pause+' s';sF.checked=s.filter;sA.checked=s.awake;openDlg($('#settings'))}
+$('#setBtn').addEventListener('click',openSettings);$('#goalBtn').addEventListener('click',openSettings);
+sG.addEventListener('change',()=>{const v=Math.round(+sG.value);if(v>=5&&v<=600){S.settings.goal=v;save();renderFigs()}else sG.value=S.settings.goal});
+sS.addEventListener('input',()=>{S.settings.sens=+sS.value;save()});
+sP.addEventListener('input',()=>{S.settings.pause=+sP.value;$('#sPauseV').textContent=sP.value+' s';save()});
+sF.addEventListener('change',()=>{S.settings.filter=sF.checked;save()});
+sA.addEventListener('change',()=>{S.settings.awake=sA.checked;save();if(sA.checked)wake();else unwake()});
+$('#recal').addEventListener('click',()=>{
+  $('#settings').close();
+  if(!R||R.demo||R.state==='int'){toast('Start listening first, then re-measure.');return}
+  if(R.state==='play')closeSeg(Math.min(Date.now(),R.last+TAIL));
+  R.state='calib';R.calib=[];R.calibUntil=Date.now()+1500;toast('Stay quiet for a moment…');
+});
+function csv(){
+  const rows=[['date','start','end','played_minutes','listening_minutes','breaks','added_by_hand']];
+  for(const s of S.sessions.slice().sort((a,b)=>a.start-b.start))rows.push([dayKey(s.start),s.manual?'':fmtT(s.start),s.manual?'':fmtT(s.end),(s.play/60000).toFixed(1),s.manual?'':(s.listen/60000).toFixed(1),s.manual?'':Math.max(0,(s.segs||1)-1),s.manual?'yes':'no']);
+  return rows.map(r=>r.map(v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\n');
+}
+$('#exp').addEventListener('click',async()=>{
+  const text=csv();
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`piano-practice-${dayKey(Date.now())}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('CSV exported')}
+  catch(e){try{await navigator.clipboard.writeText(text);toast('CSV copied to clipboard')}catch(_){toast("Couldn't export here")}}
+});
+$('#wipe').addEventListener('click',async()=>{if(await ask('Erase every saved session? This cannot be undone.','Erase')){S.sessions=[];save();render();toast('All sessions erased')}});
+$('#hist').addEventListener('click',e=>{
+  if(e.target.id==='more'){histN+=40;renderHist();return}
+  const b=e.target.closest('[data-del]');if(!b)return;
+  const i=S.sessions.findIndex(s=>s.id===b.dataset.del);if(i<0)return;
+  const [rm]=S.sessions.splice(i,1);save();render();
+  toast('Session deleted','Undo',()=>{S.sessions.splice(i,0,rm);save();render()});
+});
+$('#addDate').value=dayKey(Date.now());$('#addDate').max=dayKey(Date.now());
+$('#addF').addEventListener('submit',e=>{
+  e.preventDefault();
+  const m=Math.round(+$('#addMin').value),v=$('#addDate').value.split('-').map(Number);
+  if(!(m>=1&&m<=600)||v.length!==3)return;
+  const t=new Date(v[0],v[1]-1,v[2],12).getTime();
+  S.sessions.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),start:t,end:t,play:m*60000,listen:0,segs:1,manual:true});
+  save();render();$('#addMin').value='';toast(`Added ${m} min`);
+});
+
+/* ---------- start-up ---------- */
+let recovered=0;
+if(S.live){const L=S.live;S.live=null;if(L.play>=3000&&L.start){S.sessions.push({id:'s'+L.start.toString(36),start:L.start,end:L.at,play:L.play,listen:L.at-L.start,segs:L.segs||1});recovered=L.play}save()}
+render();
+if(recovered)toast(`Saved an unfinished session from earlier (${mins(recovered)})`);
+try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
