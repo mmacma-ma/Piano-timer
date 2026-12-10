@@ -1,6 +1,6 @@
 # Piano Practice Timer
 
-A phone web app that counts only the time you actually play. It listens through the microphone, runs the clock while it hears music, and pauses when the music stops.
+A phone web app that counts only the time you actually play piano. It listens through the microphone, recognises piano sound on the phone, runs the clock while you play, and pauses when you stop. Talking, TV and household noise are not counted.
 
 ## 1. Put it online (free, one time)
 
@@ -31,12 +31,19 @@ Open it from the new icon. The first time you tap **Start listening**, allow the
 **Settings**
 - **Sensitivity:** lower it if a noisy room starts the clock. Raise it if very soft playing doesn't register.
 - **Pause after N s of silence:** how long a stop can be before the clock pauses.
-- **Ignore steady noise:** skips hiss-like sounds such as fans and running water. Talking close to the phone can still count as playing.
+- **Only count piano** (on by default): uses Google's YAMNet sound-recognition model, which runs on the phone, to tell piano apart from other sounds. While you're not playing, the status line shows what it hears, for example "Hearing speech · not counted", and the keys turn grey instead of red. It needs an internet connection the first time, to download a few megabytes. After that it works offline.
+- **Piano match:** choose Relaxed if some of your playing isn't counted, or Strict if other sounds still are.
 - **Export CSV:** a backup of your sessions.
 
 ## Privacy and data
 
-Sound is analysed on the phone and never recorded or uploaded. Your history is kept in the phone's browser storage for this app. Clearing the browser's website data or removing the app erases it, so export a CSV now and then. On iPhone, use the home-screen icon rather than a Safari tab.
+Sound is analysed on the phone and never recorded or uploaded. Piano recognition uses Google's MediaPipe library, which sends Google anonymous usage statistics (no audio). Your history is kept in the phone's browser storage for this app. Clearing the browser's website data or removing the app erases it, so export a CSV now and then. On iPhone, use the home-screen icon rather than a Safari tab.
+
+## Updating
+
+To install a new version, upload the changed files to the same repository (Add file → Upload files replaces files with the same name). Then open the app on your phone, wait a few seconds, close it completely and open it again.
+
+Recordings of other piano music, such as a radio or TV playing piano, count as piano too.
 
 ## Files
 
