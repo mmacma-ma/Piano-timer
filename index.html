@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Piano practice timer</title>
-<meta name="description" content="Counts only the time you actually play the piano. Listens through the microphone and pauses when the music stops.">
+<meta name="description" content="Counts only the time you actually play piano or violin. Listens through the microphone and pauses when the music stops.">
 <meta name="theme-color" content="#0b0a09">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -159,12 +159,13 @@ details.add summary::before{content:'+';font-size:22px;margin-right:8px;line-hei
       <form class="addf" id="addF">
         <label>Minutes<input class="inp" id="addMin" type="number" min="1" max="600" inputmode="numeric" required></label>
         <label>Date<input class="inp" id="addDate" type="date" required></label>
+        <label id="addInstL" hidden>Instrument<select class="inp" id="addInst"><option value="piano">Piano</option><option value="violin">Violin</option></select></label>
         <button class="ghost" type="submit">Add</button>
       </form>
     </details>
     <div class="hist" id="hist"></div>
   </section>
-  <p class="fine">Sound is analysed on this phone and is never recorded or uploaded. Piano recognition uses Google's MediaPipe library, which sends Google anonymous usage statistics (no audio). Keep the app open with the screen on while you practise.</p>
+  <p class="fine">Sound is analysed on this phone and is never recorded or uploaded. Instrument recognition uses Google's MediaPipe library, which sends Google anonymous usage statistics (no audio). Keep the app open with the screen on while you practise.</p>
 </main>
 
 <style>
@@ -175,6 +176,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .sh h2{margin:0;outline:0}
 .fld{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}
 .fld.col{flex-direction:column;align-items:stretch;gap:6px}
+.grp{display:grid;gap:12px}.gh{font-weight:700}
+select.inp{padding-right:8px}
 .fld .inp{width:92px;text-align:right}
 .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-weight:500}
 .hint{font-size:13px;color:var(--mute);font-weight:500}
@@ -207,9 +210,13 @@ input[type=range]{width:100%;height:32px;accent-color:var(--felt);margin:0}
       <input id="sPause" type="range" min="1" max="10" step="1">
       <span class="hint">Rests and short stops shorter than this still count as playing.</span>
     </label>
-    <label class="sw"><span>Only count piano<small>Recognises piano on the phone, so talking, TV and kitchen noise don't count</small></span><input class="tg" id="sPiano" type="checkbox"></label>
-    <div class="fld col" id="matchF"><span>Piano match</span>
-      <div class="seg" role="radiogroup" aria-label="Piano match"><label><input type="radio" name="match" value="1"><span>Relaxed</span></label><label><input type="radio" name="match" value="2"><span>Normal</span></label><label><input type="radio" name="match" value="3"><span>Strict</span></label></div>
+    <div class="grp"><span class="gh">Count these instruments</span>
+      <label class="sw"><span>Piano</span><input class="tg" id="sPiano" type="checkbox"></label>
+      <label class="sw"><span>Violin</span><input class="tg" id="sViolin" type="checkbox"></label>
+      <span class="hint">Recognised on the phone, so talking, TV and kitchen noise don't count. Turn both off to count any music-like sound.</span>
+    </div>
+    <div class="fld col" id="matchF"><span>Instrument match</span>
+      <div class="seg" role="radiogroup" aria-label="Instrument match"><label><input type="radio" name="match" value="1"><span>Relaxed</span></label><label><input type="radio" name="match" value="2"><span>Normal</span></label><label><input type="radio" name="match" value="3"><span>Strict</span></label></div>
       <span class="hint">Choose Relaxed if some of your playing isn't counted, or Strict if other sounds still are.</span>
     </div>
     <label class="sw"><span>Keep screen on while listening<small>Phones stop the mic when the screen locks</small></span><input class="tg" id="sAwake" type="checkbox"></label>
@@ -230,7 +237,7 @@ input[type=range]{width:100%;height:32px;accent-color:var(--felt);margin:0}
 {
 const $=s=>document.querySelector(s);
 const KEY='pianoPracticeTimer.v1';
-const DEF={goal:30,sens:3,pause:3,piano:true,match:2,awake:true};
+const DEF={goal:30,sens:3,pause:3,piano:true,violin:false,match:2,awake:true};
 const S={sessions:[],settings:{...DEF},live:null};
 try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o){S.sessions=Array.isArray(o.sessions)?o.sessions:[];S.settings={...DEF,...(o.settings||{})};S.live=o.live||null}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -253,7 +260,7 @@ function dayName(t){const k=dayKey(t),d=new Date();if(k===dayKey(d))return 'Toda
    it pauses after N seconds without music, ending at the last note heard. */
 const MARGIN=[0,20,15,11,8,6], FLAT=0.3, FRAME=100, HOLD=700, TAIL=700;
 let A=null, R=null, timer=0, WL=null;
-const newRun=demo=>({demo,start:Date.now(),acc:0,segs:0,state:'calib',calibUntil:Date.now()+1500,calib:[],floor:-65,thr:-54,db:-90,flat:.5,win:[],segStart:0,last:0,endAt:0,lastSave:0,pHits:[],hear:'',loudAt:0});
+const newRun=demo=>({demo,start:Date.now(),acc:0,segs:0,state:'calib',calibUntil:Date.now()+1500,calib:[],floor:-65,thr:-54,db:-90,flat:.5,win:[],segStart:0,last:0,endAt:0,lastSave:0,pHits:[],hear:'',hearOk:false,loudAt:0,cur:'',by:{},prevT:0});
 const playMs=t=>R?R.acc+(R.state==='play'?Math.max(0,Math.min(t,R.last+HOLD)-R.segStart):0):0;
 
 function closeSeg(end){R.acc+=Math.max(0,end-R.segStart);R.segs++;R.endAt=end;R.state='rest';R.win=[]}
@@ -270,8 +277,8 @@ function step(t,db,fl){
     return;
   }
   const thr=Math.max(R.floor+MARGIN[st.sens||3],-75); R.thr=thr;
-  // piano mode: a sound counts only while the recogniser has recently said "piano"
-  const pm=usePiano();
+  // instrument mode: a sound counts only while the recogniser has recently heard a chosen instrument
+  const pm=useInst();
   R.pHits=R.pHits.filter(h=>t-h<1600);
   const loud=db>thr, music=pm?R.pHits.length>0:R.flat<FLAT, on=loud&&music;
   if(loud)R.loudAt=t;
@@ -284,21 +291,35 @@ function step(t,db,fl){
     else if(on)R.last=t;
   }
   if(R.state!=='play'&&(!pm||R.pHits.length>=2)){
-    // in piano mode two "piano" verdicts confirm it, so the loud frames just before count too
+    // in instrument mode two matching verdicts confirm it, so the loud frames just before count too
     const hits=R.win.filter(x=>pm?x.loud:x.on);
     if(hits.length>=6){R.state='play';R.segStart=Math.max(hits[0].t-FRAME/2,R.endAt);R.last=t}
   }
+  // share of playing time per instrument (scaled to the session's play time when saved)
+  if(R.state==='play'&&R.prevT&&t-R.prevT<1000){const k=pm?(R.cur||'piano'):'music';R.by[k]=(R.by[k]||0)+(t-R.prevT)}
+  R.prevT=t;
+}
+function split(play){
+  if(!R)return null;
+  const ks=Object.keys(R.by).filter(k=>k!=='music'&&R.by[k]>0);if(!ks.length)return null;
+  const sum=ks.reduce((a,k)=>a+R.by[k],0)+(R.by.music||0),o={};
+  for(const k of ks)o[k]=Math.round(play*R.by[k]/sum);
+  return o;
 }
 
-/* ---------- piano recognition ----------
+/* ---------- instrument recognition ----------
    Google's YAMNet sound classifier (AudioSet's 521 sound classes) runs on the phone
    through MediaPipe. Every half second it labels the last second of audio. */
 const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@0.10.21';
 const MODEL='https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite';
-const MATCH=[0,.05,.12,.3], PIANO=/piano|keyboard \(musical\)|harpsichord/i, MUSIC=/^(music|musical instrument)$/i, AMBIENT=/^(silence|inside, |outside, )/i;
+const MATCH=[0,.05,.12,.3], MUSIC=/^(music|musical instrument)$/i, AMBIENT=/^(silence|inside, |outside, )/i;
+const INST={piano:/piano|keyboard \(musical\)|harpsichord/i,violin:/violin|fiddle|bowed string|pizzicato|string section/i};
+const instOf=n=>INST.piano.test(n)?'piano':INST.violin.test(n)?'violin':'';
+const cap=k=>k?k[0].toUpperCase()+k.slice(1):'';
 const C={st:'idle',clf:null,p:null,fails:0};
-const usePiano=()=>!!S.settings.piano&&(!!(R&&R.demo)||C.st!=='failed');
-function loadPiano(){
+const insts=()=>['piano','violin'].filter(k=>S.settings[k]);
+const useInst=()=>insts().length>0&&(!!(R&&R.demo)||C.st!=='failed');
+function loadRec(){
   if(C.p||C.st==='ready')return C.p;
   C.st='loading';
   C.p=(async()=>{
@@ -308,22 +329,27 @@ function loadPiano(){
     C.clf=await AudioClassifier.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL},maxResults:12});
     C.st='ready';C.fails=0;
   })().catch(e=>{
-    console.warn('Piano recognition unavailable:',e);
+    console.warn('Instrument recognition unavailable:',e);
     C.st='failed';C.p=null;
-    if(R&&!R.demo)showMsg("Piano recognition couldn't load (it needs the internet the first time). Until it does, any music-like sound counts.",[['piano','Try again']]);
+    if(R&&!R.demo)showMsg("Instrument recognition couldn't load (it needs the internet the first time). Until it does, any music-like sound counts.",[['rec','Try again']]);
   }).finally(()=>{if(R)draw(Date.now())});
   return C.p;
 }
 function judge(t,cats,loudWin){
-  let p=0,m=0;
-  for(const c of cats){const n=c.categoryName||c.displayName||'';if(n?PIANO.test(n):[152,153,154,160].includes(c.index))p+=c.score;else if(MUSIC.test(n))m=Math.max(m,c.score)}
-  const lv=S.settings.match||2, thr=MATCH[lv], yes=loudWin&&(p>=thr||(lv===1&&m>=.5));
-  if(yes)R.pHits.push(t);else if(loudWin&&p<thr/2)R.pHits=[];
-  const top=cats.find(c=>!AMBIENT.test(c.categoryName||''));
-  R.hear=!loudWin?'':yes?'piano':top?(top.categoryName||top.displayName||''):'';
+  const sc={piano:0,violin:0};let m=0;
+  for(const c of cats){
+    const n=c.categoryName||c.displayName||'', k=n?instOf(n):[152,153,154,160].includes(c.index)?'piano':'';
+    if(k)sc[k]+=c.score;else if(MUSIC.test(n))m=Math.max(m,c.score);
+  }
+  const on=insts(), lv=S.settings.match||2, thr=MATCH[lv];
+  let best='',bs=0;for(const k of on)if(sc[k]>bs){bs=sc[k];best=k}
+  const yes=loudWin&&(bs>=thr||(lv===1&&m>=.5));
+  if(yes){R.pHits.push(t);R.cur=best||on[0]}else if(loudWin&&bs<thr/2)R.pHits=[];
+  const top=cats.find(c=>!AMBIENT.test(c.categoryName||'')), tn=top?(top.categoryName||top.displayName||''):'';
+  R.hearOk=yes; R.hear=!loudWin?'':yes?R.cur:(instOf(tn)||tn);
 }
 function classify(t){
-  if(!A||C.st!=='ready'||!S.settings.piano||A.filled<A.ring.length)return;
+  if(!A||C.st!=='ready'||!insts().length||A.filled<A.ring.length)return;
   const r=A.ring,w=A.wi,x=new Float32Array(r.length);
   x.set(r.subarray(w));x.set(r.subarray(0,w),r.length-w);
   let s=0;for(let i=0;i<x.length;i+=4)s+=x[i]*x[i];
@@ -345,7 +371,7 @@ function readFrame(){
   return {db:10*Math.log10(s/buf.length+1e-12),flat:Math.exp(lg/n)/(ar/n)};
 }
 
-/* demo: simulated piano with rests, a pause and someone talking, for previews where the mic is blocked */
+/* demo: simulated playing with rests, a pause and someone talking, for previews where the mic is blocked */
 const DEMO=[[3,'q'],[9,'p'],[1.8,'q'],[7,'p'],[5,'q'],[6,'s'],[3,'q'],[8,'p'],[2.2,'q'],[6,'p'],[7,'q']];
 const DEMO_LEN=DEMO.reduce((a,d)=>a+d[0],0);
 function demoFrame(ms){
@@ -360,11 +386,11 @@ function tick(){
   const t=Date.now(), cl=++tk%5===0;
   if(R.state!=='int'){
     const f=R.demo?demoFrame(t-R.start):A?readFrame():null;
-    if(f&&R.demo&&cl&&R.state!=='calib')judge(t,[{categoryName:f.k==='p'?'Piano':f.k==='s'?'Speech':'Silence',score:.85}],f.k!=='q');
+    if(f&&R.demo&&cl&&R.state!=='calib')judge(t,[{categoryName:f.k==='p'?(S.settings.violin&&!S.settings.piano?'Violin, fiddle':'Piano'):f.k==='s'?'Speech':'Silence',score:.85}],f.k!=='q');
     else if(cl&&!R.demo&&R.state!=='calib')classify(t);
     if(f)step(t,f.db,f.flat);
   }
-  if(!R.demo&&t-R.lastSave>5000){R.lastSave=t;S.live={start:R.start,play:Math.round(playMs(t)),segs:R.segs+(R.state==='play'?1:0),at:t};save()}
+  if(!R.demo&&t-R.lastSave>5000){R.lastSave=t;const pl=Math.round(playMs(t));S.live={start:R.start,play:pl,segs:R.segs+(R.state==='play'?1:0),at:t,inst:split(pl)};save()}
   draw(t);
 }
 
@@ -377,7 +403,7 @@ async function openAudio(){
   an.fftSize=2048; an.smoothingTimeConstant=0; g.gain.value=0;
   src.connect(an); an.connect(g); src.connect(sp); sp.connect(g); g.connect(ctx.destination);
   const bin=ctx.sampleRate/an.fftSize;
-  // the last second of raw audio, for the piano recogniser
+  // the last second of raw audio, for the instrument recogniser
   const a={ctx,stream,an,sp,buf:new Float32Array(an.fftSize),fb:new Float32Array(an.frequencyBinCount),lo:Math.ceil(100/bin),hi:Math.min(an.frequencyBinCount-1,Math.floor(4000/bin)),ring:new Float32Array(Math.round(ctx.sampleRate)),wi:0,filled:0};
   sp.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),r=a.ring;let w=a.wi;for(let i=0;i<d.length;i++){r[w]=d[i];if(++w===r.length)w=0}a.wi=w;a.filled=Math.min(r.length,a.filled+d.length)};
   A=a;
@@ -410,7 +436,7 @@ async function start(){
   $('#go').disabled=true;
   try{await openAudio()}catch(e){closeAudio();$('#go').disabled=false;showMsg(failText(e&&e.name),[['demo','Try the demo']]);return}
   $('#go').disabled=false;
-  if(S.settings.piano)loadPiano();
+  if(insts().length)loadRec();
   begin(newRun(false));
 }
 function begin(run){
@@ -440,7 +466,8 @@ function finish(){
   if(!R)return;
   const t=Date.now();
   if(R.state==='play')closeSeg(Math.min(t,R.last+TAIL));
-  const rec={id:'s'+t.toString(36),start:R.start,end:t,play:Math.round(R.acc),listen:t-R.start,segs:Math.max(1,R.segs)};
+  const rec={id:'s'+t.toString(36),start:R.start,end:t,play:Math.round(R.acc),listen:t-R.start,segs:Math.max(1,R.segs)}, sp=split(rec.play);
+  if(sp)rec.inst=sp;
   const demo=R.demo; stopRun(); hideMsg();
   if(demo)toast('Demo finished. Nothing was saved.');
   else if(rec.play<3000)toast('No playing heard, so nothing was saved.');
@@ -476,9 +503,10 @@ function draw(t){
   setT($('#clock'),clock(playMs(t)));
   $('#fall').dataset.st=st;
   let txt=ST[st];
-  if(R&&usePiano()&&st!=='calib'&&st!=='int'){
-    if(C.st==='loading'&&!R.demo)txt=st==='play'?txt:'Loading piano recognition…';
-    else if(st!=='play'&&R.hear&&R.hear!=='piano'&&t-R.loudAt<1500)txt=`Hearing ${R.hear.toLowerCase()} · not counted`;
+  if(R&&useInst()&&st!=='calib'&&st!=='int'){
+    if(C.st==='loading'&&!R.demo&&st!=='play')txt='Loading instrument recognition…';
+    else if(st==='play'&&insts().length>1&&R.cur)txt=`Playing ${R.cur}`;
+    else if(st!=='play'&&R.hear&&!R.hearOk&&t-R.loudAt<1500)txt=`Hearing ${R.hear.toLowerCase()} · not counted`;
   }
   setT($('#stText'),(R&&R.demo?'Demo · ':'')+txt);
   const live=!!R&&st!=='int'&&st!=='calib';
@@ -486,7 +514,7 @@ function draw(t){
   whites.forEach((k,i)=>{const on=(i+.5)/KW<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
   blacks.forEach(k=>{const on=+k.dataset.p<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
   keysEl.classList.toggle('live',live);
-  keysEl.classList.toggle('muted',!!R&&st!=='play'&&usePiano()&&!!R.hear&&R.hear!=='piano');
+  keysEl.classList.toggle('muted',!!R&&st!=='play'&&useInst()&&!!R.hear&&!R.hearOk);
   if(live)thrEl.style.left=(frac(R.thr)*100).toFixed(1)+'%';
   if(R){
     const L=t-R.start,p=playMs(t);
@@ -517,6 +545,11 @@ function renderFigs(){
   setT($('#weekCap'),`Dashed line marks your daily goal of ${mins(goal)}.`);
 }
 let histN=40;
+function instTxt(s){
+  const o=s.inst||{}, ks=Object.keys(o).filter(k=>o[k]>0);
+  if(!ks.length)return '';
+  return ks.length===1?cap(ks[0]):ks.map((k,i)=>(i?k:cap(k))+' '+mins(o[k])).join(', ');
+}
 function renderHist(){
   const list=S.sessions.slice().sort((a,b)=>b.start-a.start), el=$('#hist');
   if(!list.length){el.innerHTML='<p class="empty">No sessions yet. When you finish a session it shows up here with the minutes you actually played.</p>';return}
@@ -524,8 +557,9 @@ function renderHist(){
   for(const s of list.slice(0,histN)){
     const k=dayKey(s.start);
     if(k!==cur){if(cur)h+='</ul>';cur=k;h+=`<div class="day"><span>${esc(dayName(s.start))}</span><span>${mins(by[k]||0)}</span></div><ul>`}
-    const title=s.manual?'Practice':`${fmtT(s.start)} – ${fmtT(s.end)}`;
-    const sub=s.manual?'Added by hand':`${mins(s.listen)} listening · ${brk(s.segs)}`;
+    const it=(S.settings.violin||(s.inst&&s.inst.violin))?instTxt(s):'';
+    const title=s.manual?(it||'Practice'):`${fmtT(s.start)} – ${fmtT(s.end)}`;
+    const sub=s.manual?'Added by hand':[it,`${mins(s.listen)} listening`,brk(s.segs)].filter(Boolean).join(' · ');
     h+=`<li><div><b>${esc(title)}</b><small>${esc(sub)}</small></div><span class="p">${mins(s.play)}</span><button class="x" data-del="${esc(s.id)}" aria-label="Delete this session">×</button></li>`;
   }
   h+='</ul>';if(list.length>histN)h+='<button class="ghost more" id="more">Show more</button>';
@@ -557,15 +591,22 @@ function ask(msg,ok){return new Promise(res=>{
 $('#go').addEventListener('click',start);
 $('#fin').addEventListener('click',finish);
 $('#disc').addEventListener('click',async()=>{if(await ask("Discard this session? Its time won't be saved.",'Discard')){stopRun();hideMsg();S.live=null;save();render()}});
-$('#msg').addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;if(a.dataset.act==='demo'){hideMsg();begin(newRun(true))}else if(a.dataset.act==='resume')resumeMic();else if(a.dataset.act==='piano'){hideMsg();loadPiano()}});
-const sG=$('#sGoal'),sS=$('#sSens'),sP=$('#sPause'),sF=$('#sPiano'),sA=$('#sAwake');
-const syncMatch=()=>{$('#matchF').hidden=!S.settings.piano;document.querySelectorAll('[name=match]').forEach(r=>{r.checked=+r.value===(S.settings.match||2)})};
-function openSettings(){const s=S.settings;sG.value=s.goal;sS.value=s.sens;sP.value=s.pause;$('#sPauseV').textContent=s.pause+' s';sF.checked=s.piano;syncMatch();sA.checked=s.awake;openDlg($('#settings'))}
+$('#msg').addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;if(a.dataset.act==='demo'){hideMsg();begin(newRun(true))}else if(a.dataset.act==='resume')resumeMic();else if(a.dataset.act==='rec'){hideMsg();loadRec()}});
+const sG=$('#sGoal'),sS=$('#sSens'),sP=$('#sPause'),sF=$('#sPiano'),sV=$('#sViolin'),sA=$('#sAwake');
+const syncAdd=()=>{$('#addInstL').hidden=!S.settings.violin};
+const syncMatch=()=>{$('#matchF').hidden=!insts().length;document.querySelectorAll('[name=match]').forEach(r=>{r.checked=+r.value===(S.settings.match||2)})};
+function openSettings(){const s=S.settings;sG.value=s.goal;sS.value=s.sens;sP.value=s.pause;$('#sPauseV').textContent=s.pause+' s';sF.checked=!!s.piano;sV.checked=!!s.violin;syncMatch();sA.checked=s.awake;openDlg($('#settings'))}
 $('#setBtn').addEventListener('click',openSettings);$('#goalBtn').addEventListener('click',openSettings);
 sG.addEventListener('change',()=>{const v=Math.round(+sG.value);if(v>=5&&v<=600){S.settings.goal=v;save();renderFigs()}else sG.value=S.settings.goal});
 sS.addEventListener('input',()=>{S.settings.sens=+sS.value;save()});
 sP.addEventListener('input',()=>{S.settings.pause=+sP.value;$('#sPauseV').textContent=sP.value+' s';save()});
-sF.addEventListener('change',()=>{S.settings.piano=sF.checked;save();syncMatch();if(sF.checked){if(C.st==='failed')C.st='idle';loadPiano()}if(R)R.pHits=[]});
+const onInst=()=>{
+  S.settings.piano=sF.checked;S.settings.violin=sV.checked;save();syncMatch();syncAdd();
+  if(insts().length){if(C.st==='failed')C.st='idle';loadRec()}
+  if(R){R.pHits=[];R.cur=''}
+  renderHist();
+};
+sF.addEventListener('change',onInst);sV.addEventListener('change',onInst);
 document.querySelectorAll('[name=match]').forEach(r=>r.addEventListener('change',()=>{S.settings.match=+r.value;save()}));
 sA.addEventListener('change',()=>{S.settings.awake=sA.checked;save();if(sA.checked)wake();else unwake()});
 $('#recal').addEventListener('click',()=>{
@@ -575,8 +616,8 @@ $('#recal').addEventListener('click',()=>{
   R.state='calib';R.calib=[];R.calibUntil=Date.now()+1500;toast('Stay quiet for a moment…');
 });
 function csv(){
-  const rows=[['date','start','end','played_minutes','listening_minutes','breaks','added_by_hand']];
-  for(const s of S.sessions.slice().sort((a,b)=>a.start-b.start))rows.push([dayKey(s.start),s.manual?'':fmtT(s.start),s.manual?'':fmtT(s.end),(s.play/60000).toFixed(1),s.manual?'':(s.listen/60000).toFixed(1),s.manual?'':Math.max(0,(s.segs||1)-1),s.manual?'yes':'no']);
+  const rows=[['date','start','end','played_minutes','piano_minutes','violin_minutes','listening_minutes','breaks','added_by_hand']];
+  for(const s of S.sessions.slice().sort((a,b)=>a.start-b.start))rows.push([dayKey(s.start),s.manual?'':fmtT(s.start),s.manual?'':fmtT(s.end),(s.play/60000).toFixed(1),s.inst&&s.inst.piano?(s.inst.piano/60000).toFixed(1):'',s.inst&&s.inst.violin?(s.inst.violin/60000).toFixed(1):'',s.manual?'':(s.listen/60000).toFixed(1),s.manual?'':Math.max(0,(s.segs||1)-1),s.manual?'yes':'no']);
   return rows.map(r=>r.map(v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\n');
 }
 $('#exp').addEventListener('click',async()=>{
@@ -598,16 +639,18 @@ $('#addF').addEventListener('submit',e=>{
   const m=Math.round(+$('#addMin').value),v=$('#addDate').value.split('-').map(Number);
   if(!(m>=1&&m<=600)||v.length!==3)return;
   const t=new Date(v[0],v[1]-1,v[2],12).getTime();
-  S.sessions.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),start:t,end:t,play:m*60000,listen:0,segs:1,manual:true});
+  const ins=S.settings.violin?$('#addInst').value:'';
+  S.sessions.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),start:t,end:t,play:m*60000,listen:0,segs:1,manual:true,...(ins?{inst:{[ins]:m*60000}}:{})});
   save();render();$('#addMin').value='';toast(`Added ${m} min`);
 });
 
 /* ---------- start-up ---------- */
 let recovered=0;
-if(S.live){const L=S.live;S.live=null;if(L.play>=3000&&L.start){S.sessions.push({id:'s'+L.start.toString(36),start:L.start,end:L.at,play:L.play,listen:L.at-L.start,segs:L.segs||1});recovered=L.play}save()}
+if(S.live){const L=S.live;S.live=null;if(L.play>=3000&&L.start){S.sessions.push({id:'s'+L.start.toString(36),start:L.start,end:L.at,play:L.play,listen:L.at-L.start,segs:L.segs||1,...(L.inst?{inst:L.inst}:{})});recovered=L.play}save()}
 render();
 if(recovered)toast(`Saved an unfinished session from earlier (${mins(recovered)})`);
-if(S.settings.piano&&window.isSecureContext&&navigator.mediaDevices)setTimeout(()=>{if(C.st==='idle')loadPiano()},1200);
+syncAdd();
+if(insts().length&&window.isSecureContext&&navigator.mediaDevices)setTimeout(()=>{if(C.st==='idle')loadRec()},1200);
 try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
