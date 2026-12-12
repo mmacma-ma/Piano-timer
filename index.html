@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Piano practice timer</title>
+<title>Practice timer</title>
 <meta name="description" content="Counts only the time you actually play piano or violin. Listens through the microphone and pauses when the music stops.">
 <meta name="theme-color" content="#0b0a09">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,8 +18,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a calm practice companion: few words, one big number
-   IDEA: the piano's fallboard, with a black lacquer nameplate above a row of keys
-   PICTURE: goal ring and session clock on ebony; keys light up with the mic level
+   IDEA: ebony shared by both instruments: a piano fallboard and a violin fingerboard
+   PICTURE: goal ring and clock on ebony; violin strings and bow over piano keys, each lights when heard
    COLOUR and TYPE: ebony, ivory, key-slip felt red / Manrope, tabular digits
    LAYOUT: one app column: fallboard band, controls, figures, week, history */
 :root{color-scheme:light dark;--bg:#f4f1ea;--card:#fff;--ink:#141210;--mute:#6b655c;--line:#e0dace;--track:#ebe6db;--felt:#b0102c;--go:#b0102c;--btn:#141210;--btnInk:#f6f3ec;--act:#ff8497}
@@ -64,6 +64,19 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .keys.muted .w.on{background:linear-gradient(#cfc8ba,#9a9386)}.keys.muted .k.on{background:linear-gradient(#55504a,#2b2825)}
 .thr{position:absolute;top:-8px;left:0;width:0;height:0;border:6px solid transparent;border-bottom:0;border-top:8px solid #f2ede3;transform:translateX(-6px);z-index:2;display:none;transition:left .3s}
 .live .thr{display:block}
+.strings{position:relative;max-width:760px;height:50px;margin:0 auto;overflow:hidden;background:linear-gradient(#171512,#0b0a09 28%,#0b0a09 72%,#171512)}
+.str{position:absolute;left:0;right:0;top:var(--y);height:var(--h);margin-top:calc(var(--h) / -2);background:linear-gradient(var(--c,#ece7de),#8c867c);box-shadow:0 1px 1px rgba(0,0,0,.7)}
+.str b{position:absolute;left:3%;right:3%;top:50%;height:16px;margin-top:-8px;border-radius:50%;background:linear-gradient(transparent,var(--vib,rgba(242,237,227,.45)) 50%,transparent);transform:scaleY(0);transition:transform .1s linear}
+.strings.hot{--vib:rgba(255,59,88,.8)}
+.bow{position:absolute;left:27%;right:1%;top:50%;height:12px;margin-top:-7px;rotate:-5deg;transition:translate .6s}
+.bow i{position:absolute;display:block}
+.bow .stick{left:0;right:0;top:0;height:4px;border-radius:2px;background:linear-gradient(90deg,#5e2d15,#a85d2b 45%,#74391a);box-shadow:0 1px 2px rgba(0,0,0,.7)}
+.bow .hair{left:1.5%;right:7%;top:8px;height:2.5px;background:linear-gradient(90deg,rgba(242,237,227,.55),rgba(242,237,227,.85))}
+.bow .frog{right:5%;top:2px;width:22px;height:10px;border-radius:2px 2px 5px 5px;background:linear-gradient(#2c2824,#0b0a09);box-shadow:inset 0 0 0 1px rgba(242,237,227,.14)}
+.bow .frog::after{content:'';position:absolute;left:8px;top:2px;width:5px;height:5px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#b9c6cc)}
+.bow .tip{left:-2px;top:0;width:7px;height:9px;background:#efe9dc;border-radius:1px 0 4px 0}
+.strings.bowing .bow{animation:bowing 1.7s ease-in-out infinite}
+@keyframes bowing{0%,100%{translate:0 0}50%{translate:-15% 0}}
 </style>
 <header class="fall" id="fall" data-st="idle">
   <div class="top">
@@ -79,6 +92,13 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
     </div>
   </div>
   <div class="status" role="status"><i class="dot"></i><span id="stText">Ready</span></div>
+  <div class="strings" id="strings" aria-hidden="true">
+    <i class="str" style="--y:10px;--h:1.2px;--c:#eee0b4"><b></b></i>
+    <i class="str" style="--y:20px;--h:1.6px"><b></b></i>
+    <i class="str" style="--y:30px;--h:2px"><b></b></i>
+    <i class="str" style="--y:40px;--h:2.6px;--c:#d9d3c9"><b></b></i>
+    <span class="bow"><i class="stick"></i><i class="hair"></i><i class="frog"></i><i class="tip"></i></span>
+  </div>
   <div class="felt"></div>
   <div class="keys" id="keys" aria-hidden="true"></div>
 </header>
@@ -371,13 +391,13 @@ function readFrame(){
   return {db:10*Math.log10(s/buf.length+1e-12),flat:Math.exp(lg/n)/(ar/n)};
 }
 
-/* demo: simulated playing with rests, a pause and someone talking, for previews where the mic is blocked */
-const DEMO=[[3,'q'],[9,'p'],[1.8,'q'],[7,'p'],[5,'q'],[6,'s'],[3,'q'],[8,'p'],[2.2,'q'],[6,'p'],[7,'q']];
+/* demo: simulated piano and violin with rests, a pause and someone talking, for previews where the mic is blocked */
+const DEMO=[[3,'q'],[9,'p'],[1.8,'q'],[7,'p'],[5,'q'],[6,'s'],[3,'q'],[8,'v'],[4,'q'],[6,'p'],[7,'q']];
 const DEMO_LEN=DEMO.reduce((a,d)=>a+d[0],0);
 function demoFrame(ms){
   let s=(ms/1000)%DEMO_LEN,i=0;while(s>=DEMO[i][0]){s-=DEMO[i][0];i++}
   const r=Math.random(),k=DEMO[i][1];
-  return k==='p'?{k,db:-29-((s*2.3)%1)*13+r*3,flat:.04+r*.06}:k==='s'?{k,db:-36+Math.sin(s*19)*6+r*4,flat:.1+r*.1}:{k,db:-68+r*3,flat:.42+r*.12};
+  return k==='p'?{k,db:-29-((s*2.3)%1)*13+r*3,flat:.04+r*.06}:k==='v'?{k,db:-30+Math.sin(s*7)*2+r*2,flat:.05+r*.05}:k==='s'?{k,db:-36+Math.sin(s*19)*6+r*4,flat:.1+r*.1}:{k,db:-68+r*3,flat:.42+r*.12};
 }
 
 let tk=0;
@@ -386,7 +406,7 @@ function tick(){
   const t=Date.now(), cl=++tk%5===0;
   if(R.state!=='int'){
     const f=R.demo?demoFrame(t-R.start):A?readFrame():null;
-    if(f&&R.demo&&cl&&R.state!=='calib')judge(t,[{categoryName:f.k==='p'?(S.settings.violin&&!S.settings.piano?'Violin, fiddle':'Piano'):f.k==='s'?'Speech':'Silence',score:.85}],f.k!=='q');
+    if(f&&R.demo&&cl&&R.state!=='calib')judge(t,[{categoryName:{p:'Piano',v:'Violin, fiddle',s:'Speech',q:'Silence'}[f.k],score:.85}],f.k!=='q');
     else if(cl&&!R.demo&&R.state!=='calib')classify(t);
     if(f)step(t,f.db,f.flat);
   }
@@ -492,6 +512,7 @@ const KW=15, keysEl=$('#keys');
 {let h='';for(let i=0;i<KW;i++)h+='<b class="w"></b>';
  for(let i=0;i<KW-1;i++)if([0,1,3,4,5].includes(i%7))h+=`<b class="k" data-p="${(i+1)/KW}" style="left:calc(${((i+1)/KW*100).toFixed(3)}% - 2.15%)"></b>`;
  keysEl.innerHTML=h+'<i class="thr"></i>'}
+const strEl=$('#strings'), lenses=[...strEl.querySelectorAll('.str b')];
 const whites=[...keysEl.querySelectorAll('.w')], blacks=[...keysEl.querySelectorAll('.k')], thrEl=keysEl.querySelector('.thr');
 const ST={idle:'Ready',calib:'Measuring room noise. Stay quiet a moment.',wait:'Listening. Start playing.',play:'Playing',rest:'Paused. Play to continue.',int:'Microphone stopped'};
 let lvl=0,n=0;
@@ -511,10 +532,18 @@ function draw(t){
   setT($('#stText'),(R&&R.demo?'Demo · ':'')+txt);
   const live=!!R&&st!=='int'&&st!=='calib';
   lvl=R&&st!=='int'?Math.max(frac(R.db),lvl-.035):0;
-  whites.forEach((k,i)=>{const on=(i+.5)/KW<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
-  blacks.forEach(k=>{const on=+k.dataset.p<=lvl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
+  // which instrument the art shows: keys for piano and other sounds, strings for violin, both when counting any sound
+  let hot='';
+  if(R&&live){if(!useInst())hot='any';else if(R.hear==='piano'||R.hear==='violin')hot=R.hear;else if(st==='play')hot=R.cur||'piano';else if(R.hear)hot='other'}
+  const ok=hot==='any'||(hot==='piano'&&!!S.settings.piano)||(hot==='violin'&&!!S.settings.violin);
+  const kl=hot==='violin'?0:lvl, sl=hot==='violin'||hot==='any'?lvl:0;
+  whites.forEach((k,i)=>{const on=(i+.5)/KW<=kl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
+  blacks.forEach(k=>{const on=+k.dataset.p<=kl;if(k._on!==on){k._on=on;k.classList.toggle('on',on)}});
   keysEl.classList.toggle('live',live);
-  keysEl.classList.toggle('muted',!!R&&st!=='play'&&useInst()&&!!R.hear&&!R.hearOk);
+  keysEl.classList.toggle('muted',!ok);
+  lenses.forEach((b,i)=>{b.style.transform=`scaleY(${sl>.02?(sl*(.5+.25*(i%2)+.25*Math.random())).toFixed(2):0})`});
+  strEl.classList.toggle('hot',ok&&sl>0);
+  strEl.classList.toggle('bowing',st==='play'&&ok&&hot==='violin');
   if(live)thrEl.style.left=(frac(R.thr)*100).toFixed(1)+'%';
   if(R){
     const L=t-R.start,p=playMs(t);

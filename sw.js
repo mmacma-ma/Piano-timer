@@ -1,6 +1,6 @@
 // Offline support. The app's own files: served from cache and refreshed in the background.
 // The piano-recognition library and model (pinned versions on other sites): downloaded once, then kept.
-const CACHE = 'piano-timer-v2';
+const CACHE = 'piano-timer-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

@@ -1,4 +1,4 @@
-# Piano Practice Timer
+# Practice Timer
 
 A phone web app that counts only the time you actually play piano or violin. It listens through the microphone, recognises the instrument on the phone, runs the clock while you play, and pauses when you stop. Talking, TV and household noise are not counted.
 
